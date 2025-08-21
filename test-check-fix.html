@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess Check State Fix - Unit Tests</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .test-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .test-result {
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .test-pass {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .test-fail {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .test-info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            font-weight: normal;
+        }
+        .summary {
+            font-size: 18px;
+            font-weight: bold;
+            margin-top: 20px;
+        }
+        .board-display {
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.2;
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>Chess Check State Fix - Unit Tests</h1>
+    <div id="testResults"></div>
+
+    <script>
+        // Mock DOM elements for testing
+        const mockDOM = {
+            elements: new Map(),
+            getElementById: function(id) {
+                if (!this.elements.has(id)) {
+                    this.elements.set(id, {
+                        textContent: '',
+                        disabled: false,
+                        innerHTML: '',
+                        classList: {
+                            add: function() {},
+                            remove: function() {}
+                        },
+                        appendChild: function() {},
+                        addEventListener: function() {},
+                        dataset: {}
+                    });
+                }
+                return this.elements.get(id);
+            },
+            querySelectorAll: function() {
+                return [];
+            },
+            querySelector: function() {
+                return {
+                    classList: {
+                        add: function() {},
+                        remove: function() {}
+                    }
+                };
+            },
+            createElement: function() {
+                return {
+                    className: '',
+                    textContent: '',
+                    draggable: false,
+                    dataset: {},
+                    classList: {
+                        add: function() {},
+                        remove: function() {}
+                    },
+                    appendChild: function() {},
+                    addEventListener: function() {}
+                };
+            }
+        };
+
+        // Override global document for testing
+        const originalDocument = window.document;
+        window.document = mockDOM;
+
+        // Include the chess game code (simplified for testing)
+        
+        // Chess piece Unicode symbols
+        const PIECES = {
+            white: {
+                king: '♔',
+                queen: '♕',
+                rook: '♖',
+                bishop: '♗',
+                knight: '♘',
+                pawn: '♙'
+            },
+            black: {
+                king: '♚',
+                queen: '♛',
+                rook: '♜',
+                bishop: '♝',
+                knight: '♞',
+                pawn: '♟'
+            }
+        };
+
+        // Piece class definitions
+        class Piece {
+            constructor(color, type, row, col) {
+                this.color = color;
+                this.type = type;
+                this.row = row;
+                this.col = col;
+                this.hasMoved = false;
+            }
+
+            getSymbol() {
+                return PIECES[this.color][this.type];
+            }
+
+            isValidMove(toRow, toCol, board) {
+                return false;
+            }
+
+            getValidMoves(board) {
+                const moves = [];
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        if (this.isValidMove(row, col, board)) {
+                            moves.push([row, col]);
+                        }
+                    }
+                }
+                return moves;
+            }
+        }
+
+        class Queen extends Piece {
+            constructor(color, row, col) {
+                super(color, 'queen', row, col);
+            }
+
+            isValidMove(toRow, toCol, board) {
+                const rowDiff = Math.abs(toRow - this.row);
+                const colDiff = Math.abs(toCol - this.col);
+                
+                // Queen moves like rook or bishop
+                if (toRow === this.row || toCol === this.col || rowDiff === colDiff) {
+                    return this.isPathClear(toRow, toCol, board);
+                }
+                return false;
+            }
+
+            isPathClear(toRow, toCol, board) {
+                const rowStep = toRow > this.row ? 1 : toRow < this.row ? -1 : 0;
+                const colStep = toCol > this.col ? 1 : toCol < this.col ? -1 : 0;
+                
+                let currentRow = this.row + rowStep;
+                let currentCol = this.col + colStep;
+                
+                while (currentRow !== toRow || currentCol !== toCol) {
+                    if (board[currentRow][currentCol]) return false;
+                    currentRow += rowStep;
+                    currentCol += colStep;
+                }
+                
+                return !board[toRow][toCol] || board[toRow][toCol].color !== this.color;
+            }
+        }
+
+        class King extends Piece {
+            constructor(color, row, col) {
+                super(color, 'king', row, col);
+            }
+
+            isValidMove(toRow, toCol, board) {
+                const rowDiff = Math.abs(toRow - this.row);
+                const colDiff = Math.abs(toCol - this.col);
+                
+                if (rowDiff <= 1 && colDiff <= 1 && (rowDiff + colDiff > 0)) {
+                    return !board[toRow][toCol] || board[toRow][toCol].color !== this.color;
+                }
+                return false;
+            }
+        }
+
+        // Simplified ChessGame class for testing
+        class ChessGame {
+            constructor() {
+                this.board = this.createEmptyBoard();
+                this.currentPlayer = 'black';
+                this.selectedSquare = null;
+                this.gameStatus = 'active';
+                this.moveHistory = [];
+            }
+
+            createEmptyBoard() {
+                return Array(8).fill(null).map(() => Array(8).fill(null));
+            }
+
+            renderBoard() {
+                // Mock implementation
+            }
+
+            updateDisplay() {
+                // Mock implementation
+            }
+
+            handleSquareClick(row, col) {
+                if (this.gameStatus !== 'active' && this.gameStatus !== 'check') return false;
+
+                const piece = this.board[row][col];
+                
+                if (this.selectedSquare) {
+                    const [selectedRow, selectedCol] = this.selectedSquare;
+                    
+                    if (selectedRow === row && selectedCol === col) {
+                        this.selectedSquare = null;
+                        return true; // Deselection successful
+                    } else if (this.isValidMove(selectedRow, selectedCol, row, col)) {
+                        this.makeMove(selectedRow, selectedCol, row, col);
+                        this.selectedSquare = null;
+                        return true; // Move successful
+                    } else if (piece && piece.color === this.currentPlayer) {
+                        this.selectedSquare = [row, col];
+                        return true; // New piece selection successful
+                    } else {
+                        this.selectedSquare = null;
+                        return false; // Invalid move
+                    }
+                } else if (piece && piece.color === this.currentPlayer) {
+                    this.selectedSquare = [row, col];
+                    return true; // Piece selection successful
+                }
+                return false;
+            }
+
+            handleDragStart(e, row, col) {
+                const piece = this.board[row][col];
+                if (!piece || piece.color !== this.currentPlayer || (this.gameStatus !== 'active' && this.gameStatus !== 'check')) {
+                    return false; // Drag prevented
+                }
+                
+                this.selectedSquare = [row, col];
+                return true; // Drag allowed
+            }
+
+            isValidMove(fromRow, fromCol, toRow, toCol) {
+                const piece = this.board[fromRow][fromCol];
+                if (!piece || piece.color !== this.currentPlayer) return false;
+                
+                if (!piece.isValidMove(toRow, toCol, this.board)) return false;
+                
+                return !this.wouldLeaveKingInCheck(fromRow, fromCol, toRow, toCol);
+            }
+
+            makeMove(fromRow, fromCol, toRow, toCol) {
+                const piece = this.board[fromRow][fromCol];
+                const capturedPiece = this.board[toRow][toCol];
+                
+                this.moveHistory.push({
+                    from: [fromRow, fromCol],
+                    to: [toRow, toCol],
+                    piece: piece,
+                    captured: capturedPiece,
+                    hadMoved: piece.hasMoved
+                });
+                
+                this.board[toRow][toCol] = piece;
+                this.board[fromRow][fromCol] = null;
+                piece.row = toRow;
+                piece.col = toCol;
+                piece.hasMoved = true;
+                
+                this.currentPlayer = this.currentPlayer === 'white' ? 'black' : 'white';
+                this.checkGameStatus();
+            }
+
+            wouldLeaveKingInCheck(fromRow, fromCol, toRow, toCol) {
+                const piece = this.board[fromRow][fromCol];
+                const capturedPiece = this.board[toRow][toCol];
+                
+                this.board[toRow][toCol] = piece;
+                this.board[fromRow][fromCol] = null;
+                
+                const inCheck = this.isKingInCheck(piece.color);
+                
+                this.board[fromRow][fromCol] = piece;
+                this.board[toRow][toCol] = capturedPiece;
+                
+                return inCheck;
+            }
+
+            isKingInCheck(color) {
+                let kingRow, kingCol;
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const piece = this.board[row][col];
+                        if (piece && piece.type === 'king' && piece.color === color) {
+                            kingRow = row;
+                            kingCol = col;
+                            break;
+                        }
+                    }
+                }
+                
+                const opponentColor = color === 'white' ? 'black' : 'white';
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const piece = this.board[row][col];
+                        if (piece && piece.color === opponentColor) {
+                            if (piece.isValidMove(kingRow, kingCol, this.board)) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                
+                return false;
+            }
+
+            checkGameStatus() {
+                const inCheck = this.isKingInCheck(this.currentPlayer);
+                const hasValidMoves = this.hasValidMoves(this.currentPlayer);
+                
+                if (!hasValidMoves) {
+                    if (inCheck) {
+                        this.gameStatus = this.currentPlayer === 'white' ? 'black_wins' : 'white_wins';
+                    } else {
+                        this.gameStatus = 'stalemate';
+                    }
+                } else if (inCheck) {
+                    this.gameStatus = 'check';
+                } else {
+                    this.gameStatus = 'active';
+                }
+            }
+
+            hasValidMoves(color) {
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const piece = this.board[row][col];
+                        if (piece && piece.color === color) {
+                            const validMoves = piece.getValidMoves(this.board);
+                            for (const [toRow, toCol] of validMoves) {
+                                if (!this.wouldLeaveKingInCheck(row, col, toRow, toCol)) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+        }
+
+        // Test framework
+        class TestRunner {
+            constructor() {
+                this.tests = [];
+                this.results = [];
+            }
+
+            addTest(name, testFunction) {
+                this.tests.push({ name, testFunction });
+            }
+
+            async runTests() {
+                this.results = [];
+                
+                for (const test of this.tests) {
+                    try {
+                        const result = await test.testFunction();
+                        this.results.push({
+                            name: test.name,
+                            passed: result.passed,
+                            message: result.message,
+                            details: result.details || ''
+                        });
+                    } catch (error) {
+                        this.results.push({
+                            name: test.name,
+                            passed: false,
+                            message: `Test threw an error: ${error.message}`,
+                            details: error.stack || ''
+                        });
+                    }
+                }
+                
+                this.displayResults();
+            }
+
+            displayResults() {
+                const container = originalDocument.getElementById('testResults');
+                const passed = this.results.filter(r => r.passed).length;
+                const total = this.results.length;
+                
+                let html = `<div class="test-container">
+                    <div class="summary">Test Results: ${passed}/${total} tests passed</div>
+                </div>`;
+                
+                this.results.forEach(result => {
+                    const cssClass = result.passed ? 'test-pass' : 'test-fail';
+                    html += `<div class="test-container">
+                        <div class="test-result ${cssClass}">
+                            ${result.passed ? '✓' : '✗'} ${result.name}
+                        </div>
+                        <div class="test-info">${result.message}</div>
+                        ${result.details ? `<div class="test-info">${result.details}</div>` : ''}
+                    </div>`;
+                });
+                
+                container.innerHTML = html;
+            }
+        }
+
+        // Test cases
+        const testRunner = new TestRunner();
+
+        // Test 1: Piece selection should work when in check
+        testRunner.addTest('Piece selection works when in check', () => {
+            const game = new ChessGame();
+            
+            // Set up a check scenario: Black king in check from white queen
+            game.board[0][4] = new King('black', 0, 4); // Black king at e8
+            game.board[7][3] = new Queen('white', 7, 3); // White queen at d1
+            game.currentPlayer = 'black';
+            game.gameStatus = 'check';
+            
+            // Try to select the black king
+            const canSelectKing = game.handleSquareClick(0, 4);
+            
+            return {
+                passed: canSelectKing === true,
+                message: canSelectKing ? 
+                    'Black king can be selected when in check' : 
+                    'Black king cannot be selected when in check (BUG)',
+                details: `Game status: ${game.gameStatus}, Selected square: ${game.selectedSquare}`
+            };
+        });
+
+        // Test 2: Piece selection should NOT work when game is over
+        testRunner.addTest('Piece selection blocked when game is over', () => {
+            const game = new ChessGame();
+            
+            // Set up a checkmate scenario
+            game.board[0][4] = new King('black', 0, 4);
+            game.currentPlayer = 'black';
+            game.gameStatus = 'white_wins'; // Game over
+            
+            // Try to select the black king
+            const canSelectKing = game.handleSquareClick(0, 4);
+            
+            return {
+                passed: canSelectKing === false,
+                message: canSelectKing ? 
+                    'Pieces can be selected when game is over (BUG)' : 
+                    'Pieces correctly blocked when game is over',
+                details: `Game status: ${game.gameStatus}`
+            };
+        });
+
+        // Test 3: Drag and drop should work when in check
+        testRunner.addTest('Drag and drop works when in check', () => {
+            const game = new ChessGame();
+            
+            // Set up a check scenario
+            game.board[0][4] = new King('black', 0, 4);
+            game.board[7][3] = new Queen('white', 7, 3);
+            game.currentPlayer = 'black';
+            game.gameStatus = 'check';
+            
+            // Try to start dragging the black king
+            const canDragKing = game.handleDragStart({}, 0, 4);
+            
+            return {
+                passed: canDragKing === true,
+                message: canDragKing ? 
+                    'Black king can be dragged when in check' : 
+                    'Black king cannot be dragged when in check (BUG)',
+                details: `Game status: ${game.gameStatus}`
+            };
+        });
+
+        // Test 4: Drag and drop should NOT work when game is over
+        testRunner.addTest('Drag and drop blocked when game is over', () => {
+            const game = new ChessGame();
+            
+            // Set up a game over scenario
+            game.board[0][4] = new King('black', 0, 4);
+            game.currentPlayer = 'black';
+            game.gameStatus = 'white_wins';
+            
+            // Try to start dragging the black king
+            const canDragKing = game.handleDragStart({}, 0, 4);
+            
+            return {
+                passed: canDragKing === false,
+                message: canDragKing ? 
+                    'Pieces can be dragged when game is over (BUG)' : 
+                    'Drag correctly blocked when game is over',
+                details: `Game status: ${game.gameStatus}`
+            };
+        });
+
+        // Test 5: Game status should correctly identify check
+        testRunner.addTest('Game correctly identifies check status', () => {
+            const game = new ChessGame();
+            
+            // Set up a check scenario
+            game.board[0][4] = new King('black', 0, 4); // Black king at e8
+            game.board[0][3] = new Queen('white', 0, 3); // White queen at d8 (attacking king)
+            game.currentPlayer = 'black';
+            
+            // Check game status
+            game.checkGameStatus();
+            
+            return {
+                passed: game.gameStatus === 'check',
+                message: game.gameStatus === 'check' ? 
+                    'Game correctly identifies check status' : 
+                    `Game status is '${game.gameStatus}' instead of 'check'`,
+                details: `Expected: 'check', Actual: '${game.gameStatus}'`
+            };
+        });
+
+        // Test 6: Player can make valid moves to escape check
+        testRunner.addTest('Player can make moves to escape check', () => {
+            const game = new ChessGame();
+            
+            // Set up a check scenario where king can move to safety
+            game.board[4][4] = new King('black', 4, 4); // Black king at e4
+            game.board[4][0] = new Queen('white', 4, 0); // White queen at a4 (attacking king)
+            game.currentPlayer = 'black';
+            game.gameStatus = 'check';
+            
+            // Try to move king to safety (e4 to e5)
+            const canSelectKing = game.handleSquareClick(4, 4);
+            const canMoveKing = game.isValidMove(4, 4, 3, 4); // Move to e5
+            
+            return {
+                passed: canSelectKing && canMoveKing,
+                message: (canSelectKing && canMoveKing) ? 
+                    'King can be selected and moved to escape check' : 
+                    'King cannot escape check (selection or move failed)',
+                details: `Can select: ${canSelectKing}, Can move to safety: ${canMoveKing}`
+            };
+        });
+
+        // Test 7: Verify the specific fix - check vs active status
+        testRunner.addTest('Verify fix: check status allows interaction like active status', () => {
+            const game1 = new ChessGame();
+            const game2 = new ChessGame();
+            
+            // Set up identical scenarios with different game status
+            game1.board[0][4] = new King('black', 0, 4);
+            game1.currentPlayer = 'black';
+            game1.gameStatus = 'active';
+            
+            game2.board[0][4] = new King('black', 0, 4);
+            game2.currentPlayer = 'black';
+            game2.gameStatus = 'check';
+            
+            // Test piece selection in both scenarios
+            const canSelectInActive = game1.handleSquareClick(0, 4);
+            const canSelectInCheck = game2.handleSquareClick(0, 4);
+            
+            // Test drag start in both scenarios
+            const canDragInActive = game1.handleDragStart({}, 0, 4);
+            const canDragInCheck = game2.handleDragStart({}, 0, 4);
+            
+            const behaviorMatches = (canSelectInActive === canSelectInCheck) && 
+                                  (canDragInActive === canDragInCheck);
+            
+            return {
+                passed: behaviorMatches && canSelectInCheck && canDragInCheck,
+                message: behaviorMatches ? 
+                    'Check status behaves identically to active status for piece interaction' : 
+                    'Check status behaves differently from active status (BUG)',
+                details: `Active - Select: ${canSelectInActive}, Drag: ${canDragInActive}; Check - Select: ${canSelectInCheck}, Drag: ${canDragInCheck}`
+            };
+        });
+
+        // Run all tests when page loads
+        window.addEventListener('DOMContentLoaded', () => {
+            testRunner.runTests();
+        });
+    </script>
+</body>
+</html>
