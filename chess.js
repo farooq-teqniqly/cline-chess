@@ -248,7 +248,7 @@ class ChessGame {
     }
 
     handleSquareClick(row, col) {
-        if (this.gameStatus !== 'active') return;
+        if (this.gameStatus !== 'active' && this.gameStatus !== 'check') return;
 
         const piece = this.board[row][col];
         
@@ -282,7 +282,7 @@ class ChessGame {
 
     handleDragStart(e, row, col) {
         const piece = this.board[row][col];
-        if (!piece || piece.color !== this.currentPlayer || this.gameStatus !== 'active') {
+        if (!piece || piece.color !== this.currentPlayer || (this.gameStatus !== 'active' && this.gameStatus !== 'check')) {
             e.preventDefault();
             return;
         }
